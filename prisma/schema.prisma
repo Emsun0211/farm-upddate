@@ -1,0 +1,138 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Farm {
+  id          String   @id @default(uuid())
+  name        String   @db.VarChar(255)
+  location    String?  @db.VarChar(255)
+  farmType    String?  @db.VarChar(100) // e.g., "Layers", "Broilers", "Mixed"
+  ownerName   String?  @db.VarChar(255)
+  ownerEmail  String?  @db.VarChar(255)
+  ownerPhone  String?  @db.VarChar(50)
+  
+  // Settings
+  currency    String   @default("USD") @db.VarChar(10)
+  dateFormat  String   @default("YYYY-MM-DD") @db.VarChar(20)
+  fiscalYearStart String? @db.VarChar(10) // e.g., "01-01" for January 1st
+  isActive    Boolean  @default(true) // Farms are active by default (can be changed later)
+  
+  // Timestamps
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  employees      Employee[]
+  userRoles      UserRole[]
+  // assets         Asset[]
+  // flocks         Flock[]
+  // incomeTransactions  IncomeTransaction[]
+  // expenseTransactions ExpenseTransaction[]
+
+  @@map("farms")
+}
+
+// Authentication & Authorization Models
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique @db.VarChar(255)
+  password      String   @db.VarChar(255) // Hashed password
+  firstName     String?  @db.VarChar(100)
+  lastName      String?  @db.VarChar(100)
+  phone         String?  @db.VarChar(50)
+  isActive      Boolean  @default(true)
+  
+  // Relations
+  employee      Employee? // One-to-one with Employee (optional - for farm employees)
+  userRoles     UserRole[]
+  
+  // Timestamps
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  lastLoginAt   DateTime?
+  
+  @@map("users")
+}
+
+model Employee {
+  id            String   @id @default(uuid())
+  farmId        String
+  userId        String?  @unique // Link to User for login (optional - not all employees may have accounts)
+  employeeId    String?  @db.VarChar(50) // Employee ID number
+  role          String   @db.VarChar(50) // e.g., "Manager", "Worker", "Accountant" (legacy field, use UserRole for auth)
+  salary        Decimal? @db.Decimal(10, 2)
+  hireDate      DateTime @default(now())
+  terminationDate DateTime?
+  isActive      Boolean  @default(true)
+  
+  // Relations
+  farm          Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  
+  @@map("employees")
+}
+
+model Role {
+  id            String   @id @default(uuid())
+  name          String   @unique @db.VarChar(50) // e.g., "OWNER", "MANAGER", "WORKER", "ACCOUNTANT"
+  description   String?  @db.VarChar(255)
+  
+  // Relations
+  userRoles     UserRole[]
+  rolePermissions RolePermission[]
+  
+  @@map("roles")
+}
+
+model Permission {
+  id            String   @id @default(uuid())
+  name          String   @unique @db.VarChar(100) // e.g., "farms.read", "transactions.create", "reports.view"
+  resource      String   @db.VarChar(50) // e.g., "farms", "transactions", "reports"
+  action        String   @db.VarChar(50) // e.g., "create", "read", "update", "delete"
+  description   String?  @db.VarChar(255)
+  
+  // Relations
+  rolePermissions RolePermission[]
+  
+  @@map("permissions")
+}
+
+model RolePermission {
+  id            String   @id @default(uuid())
+  roleId        String
+  permissionId  String
+  
+  // Relations
+  role          Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission    Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id            String   @id @default(uuid())
+  userId        String
+  roleId        String
+  farmId        String?  // Optional: role specific to a farm (null = global role)
+  
+  // Relations
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role          Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  farm          Farm?    @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, roleId, farmId])
+  @@map("user_roles")
+}
